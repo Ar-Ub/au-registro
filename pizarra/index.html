@@ -410,8 +410,10 @@ let STORAGE_OK=true;
 function P(id){return S.plantel.find(p=>p.id===id)||{id,num:'?',nombre:'(sin jugador)',pos:'MED',bx:50,by:50};}
 function shortName(p){const w=String(p.nombre).trim().split(/\s+/);return w.length>1?w[w.length-1]:w[0];}
 function field(){return S.plantel.filter(p=>p.tit&&!p.baja);}
-function focoIds(){return (S.foco||[]).filter(id=>field().some(p=>p.id===id)).slice(0,2);}
-function visField(){const f=field();if(!S.focoOn)return f;const fo=focoIds();return f.filter(p=>fo.includes(p.id)||p.pos==='POR');}
+function focoIds(){const on=id=>field().some(p=>p.id===id);if(S.indiv)return S.indivId&&on(S.indivId)?[S.indivId]:[];return (S.foco||[]).filter(on).slice(0,2);}
+function gkOn(){return S.indiv?S.indivGK===true:S.focoGK!==false;}
+function visField(){const f=field();if(!S.focoOn)return f;const fo=focoIds(),gk=gkOn();return f.filter(p=>fo.includes(p.id)||(gk&&p.pos==='POR'));}
+function modoReg(){return !S.focoOn?'eq':S.indiv?'ind':'foco';}
 function startXI(){const cur=new Set(field().map(p=>p.id));M().events.filter(e=>e.a==='cambio').sort((a,b)=>b.s-a.s).forEach(e=>{cur.delete(e.p);cur.add(e.out);});return cur;}
 function minsOf(pid){const end=clockSec()/60,st=startXI();let on=st.has(pid)?0:null,t=0;M().events.filter(e=>e.a==='cambio').sort((a,b)=>a.s-b.s).forEach(e=>{if(e.out===pid&&on!=null){t+=e.s/60-on;on=null;}if(e.p===pid)on=e.s/60;});if(on!=null)t+=Math.max(0,end-on);return Math.round(t);}
 function M(){return S.partido;}
@@ -597,15 +599,15 @@ function vRegistro(){
   const teamBtns=Object.keys(TEAM).filter(k=>TEAM[k].lv==='b'||lv==='c').map(k=>{const T=TEAM[k],n=m.events.filter(e=>e.a===k).length;return `<button class="act ${T.pol>0?'g':T.pol<0?'b':''}" data-a="tact" data-k="${k}"><span>${T.l}</span><span class="c">${n||''}</span></button>`;}).join('');
   const last=m.events.filter(e=>!e.link).slice(-10).reverse();
   const right=`<div class="card">
-   <div class="row" style="margin-bottom:8px"><span class="lbl">Registro</span><div class="seg"><button class="${!S.focoOn?'on':''}" data-a="foco" data-k="0">Equipo</button><button class="${S.focoOn?'on':''}" data-a="foco" data-k="1">Foco: 2 + portero</button></div>
-    ${S.focoOn?`<span class="sub">${focoIds().map(id=>'#'+esc(P(id).num)+' '+esc(shortName(P(id)))).join(' · ')||'sin jugadores'}</span><button class="btn sm" data-a="focopick">Elegir</button>`:''}</div>
+   <div class="row" style="margin-bottom:8px"><span class="lbl">Registro</span><div class="seg">${[['eq',T('Equipo','Team')],['foco',T('Foco: 1–2','Focus: 1–2')],['ind',T('Individual','Individual')]].map(([k,l])=>`<button class="${modoReg()===k?'on':''}" data-a="modo" data-k="${k}">${l}</button>`).join('')}</div>
+    ${S.focoOn?`<span class="sub nt">${focoIds().map(id=>'#'+esc(P(id).num)+' '+esc(shortName(P(id)))).join(' · ')||T('sin jugador elegido','no player picked')}${focoIds().length&&gkOn()&&!focoIds().some(id=>P(id).pos==='POR')?T(' · + portero',' · + goalkeeper'):''}</span><button class="btn sm" data-a="focopick">${T('Elegir','Pick')}</button>`:''}</div>
    <div class="row" style="margin-bottom:8px"><span class="lbl">Nivel</span><div class="seg"><button class="${lv==='b'?'on':''}" data-a="nivel" data-k="b">Básico</button><button class="${lv==='c'?'on':''}" data-a="nivel" data-k="c">Completo</button></div>
     <span class="lbl" style="margin-left:6px">Ubicación</span><div class="seg"><button class="${S.ubic==='todas'?'on':''}" data-a="ubic" data-k="todas">Todas</button><button class="${S.ubic==='clave'?'on':''}" data-a="ubic" data-k="clave">Solo clave</button></div>
     <span class="lbl" style="margin-left:6px">Detalle de remate</span><div class="seg"><button class="${S.detRem!==false?'on':''}" data-a="detrem" data-k="1">Sí</button><button class="${S.detRem===false?'on':''}" data-a="detrem" data-k="0">No</button></div></div>
    <div class="actsheet ${p&&!V.pend?'open':''}"><div class="selh">${p?`<b>${esc(p.num)}</b><span>${esc(p.nombre)}</span><span class="pill">${({POR:'POR',DC:'DC',LT:'LT',MC:'MC',MP:'MP',EXT:'EXT',DEL:'9'})[rolOf(p)]}</span><span class="sp"></span><button class="btn sm ghost xs" data-a="sel" data-id="${p.id}" aria-label="Quitar selección">✕</button>`:'<span class="sub">Toca un jugador en la cancha o en la lista</span>'}</div>
    ${actBtns}</div>
    <div class="grp"><span class="lbl">Equipo y rival</span><div class="acts">${teamBtns}</div></div>
-   <div class="grp"><span class="lbl">${S.focoOn?'En foco':'Jugadores en cancha'}</span><div class="roster">${visField().map(q=>`<button class="rb ${V.sel===q.id?'on':''}" data-a="sel" data-id="${q.id}"><b>${esc(q.num)}</b><span>${esc(shortName(q))}</span></button>`).join('')}</div></div>
+   <div class="grp"><span class="lbl">${S.indiv&&S.focoOn?T('En análisis','Being analysed'):S.focoOn?T('En foco','In focus'):T('Jugadores en cancha','Players on the pitch')}</span><div class="roster">${visField().map(q=>`<button class="rb ${V.sel===q.id?'on':''}" data-a="sel" data-id="${q.id}"><b>${esc(q.num)}</b><span>${esc(shortName(q))}</span></button>`).join('')}</div></div>
   </div>
   <div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0;font-size:17px;color:var(--gold2);text-transform:uppercase">Últimas acciones</h3><span class="sp"></span><button class="btn sm" data-a="edit">Editar</button><button class="btn sm" data-a="undo" ${last.length?'':'disabled'}>Deshacer</button></div>
    ${last.length?`<ul class="feed">${last.map(e=>`<li><span class="m">${evMin(e)}'</span><span class="tx">${evText(e)}${e.x!=null?`<br><span class="z">${zonaTxt(e.x,e.y)}</span>`:''}</span>${isShotA(e.a)?`<button class="btn sm" data-a="shot" data-id="${e.id}" title="Pie/cabeza, origen y portería">xG${e.bp?' '+f2(xgOf(e)):''}</button>`:''}${VID.el&&VID.el.src&&e.x!=null&&e.a!=='cambio'?`<button class="btn sm" data-a="calev" data-id="${e.id}" title="Ubicación exacta con el video">📐</button>`:''}${canSeq(e)?`<button class="btn sm" data-a="verj" data-id="${e.id}" title="Ver la jugada en la pizarra">▶ Pizarra</button>`:''}</li>`).join('')}</ul>`:'<p class="sub">Todavía no hay acciones.</p>'}</div>`;
@@ -665,18 +667,22 @@ function recordRiv(k,x,y){const g=GKA[k],m=M(),s=Math.floor(clockSec()),gk=V.sel
 function recordTeam(k){V.waitRecv=null;const m=M(),s=Math.floor(clockSec());const ev={id:uid(),s,p:'EQ',a:k};m.events.push(ev);
   if(k==='riv_gol'){const gk=field().find(q=>q.pos==='POR');if(gk)m.events.push({id:uid(),s,p:gk.id,a:'gol_rec',link:ev.id});}
   save();render();toast(TEAM[k].l+' · '+(Math.floor(s/60)+1)+"'");}
-function undo(){const m=M();let i=m.events.length-1;while(i>=0&&m.events[i].link)i--;if(i<0)return;const ev=m.events[i];if(ev.a==='cambio'){P(ev.p).tit=false;P(ev.out).tit=true;if(ev.fx){S.foco=ev.fx.foco;P(ev.p).bx=ev.fx.bx;P(ev.p).by=ev.fx.by;}}m.events=m.events.filter(e=>e.id!==ev.id&&e.link!==ev.id);V.waitRecv=null;V.pend=null;save();render();toast('Deshecho: '+LBL(ev.a));}
-function openFocoPick(){const ids=focoIds();openModal('Jugadores en foco',`<p style="margin:0">Elige hasta 2 jugadores. El portero queda fijo. Conviene elegir jugadores que se relacionan (lateral y extremo del mismo lado, doble pivote, pareja de centrales).</p>
-  <div class="roster">${field().filter(p=>p.pos!=='POR').map(p=>`<button class="rb ${ids.includes(p.id)?'on':''}" data-a="focoset" data-id="${p.id}"><b>${esc(p.num)}</b><span>${esc(shortName(p))}</span><span style="font-size:10px;opacity:.75">${esc(ROLES[rolOf(p)])}</span></button>`).join('')}</div>
+function undo(){const m=M();let i=m.events.length-1;while(i>=0&&m.events[i].link)i--;if(i<0)return;const ev=m.events[i];if(ev.a==='cambio'){P(ev.p).tit=false;P(ev.out).tit=true;if(ev.fx){S.foco=ev.fx.foco;if('ind' in ev.fx)S.indivId=ev.fx.ind;P(ev.p).bx=ev.fx.bx;P(ev.p).by=ev.fx.by;}}m.events=m.events.filter(e=>e.id!==ev.id&&e.link!==ev.id);V.waitRecv=null;V.pend=null;save();render();toast('Deshecho: '+LBL(ev.a));}
+function openFocoPick(){const ids=focoIds(),ind=!!S.indiv,gk=gkOn(),selGK=ind&&ids.some(id=>P(id).pos==='POR');
+  const intro=ind?T('Elige <b>1 jugador</b>: solo él queda en la cancha y en la lista. Sus mapas, indicadores y recorrido salen en Mapas y Jugadas. También puedes elegir al portero.','Pick <b>1 player</b>: only he stays on the pitch and in the list. His maps, indicators and trail are in Maps and Plays. You can also pick the goalkeeper.')
+    :T('Elige <b>1 o 2 jugadores</b>. Con 2, conviene que se relacionen (lateral y extremo del mismo lado, doble pivote, pareja de centrales) para ver su conexión en Jugadas.','Pick <b>1 or 2 players</b>. With 2, choose players who interact (full-back and winger on the same side, double pivot, centre-back pair) to see their connection in Plays.');
+  openModal(ind?T('Análisis individual','Individual analysis'):T('Jugadores en foco','Players in focus'),`<p style="margin:0">${intro}</p>
+  ${selGK?'':`<div class="row"><span class="lbl">${T('Incluir portero','Include goalkeeper')}</span><div class="seg"><button class="${gk?'on':''}" data-a="focogk" data-k="1">${T('Sí','Yes')}</button><button class="${!gk?'on':''}" data-a="focogk" data-k="0">No</button></div><span class="sub">${gk?T('El portero también se registra (atajadas, salidas, distribución).','The goalkeeper is logged too (saves, claims, distribution).'):T('Solo se registra a los jugadores elegidos.','Only the chosen players are logged.')}</span></div>`}
+  <div class="roster">${field().filter(p=>ind||p.pos!=='POR').map(p=>`<button class="rb ${ids.includes(p.id)?'on':''}" data-a="focoset" data-id="${p.id}"><b>${esc(p.num)}</b><span>${esc(shortName(p))}</span><span style="font-size:10px;opacity:.75">${esc(ROLES[rolOf(p)])}</span></button>`).join('')}</div>
   <div class="row"><span class="sp"></span><button class="btn pri" data-a="mclose">Listo</button></div>`);}
 function openCambio(){const f=field(),b=S.plantel.filter(p=>!p.tit&&!p.baja);if(!b.length){toast('No hay suplentes en el plantel');return;}
   openModal('Cambio · minuto '+(Math.floor(clockSec()/60)+1),`<div class="gf"><label class="field"><span class="lbl">Sale</span><select class="inp" id="c_out">${f.map(p=>`<option value="${p.id}">#${esc(p.num)} ${esc(p.nombre)}</option>`).join('')}</select></label>
   <label class="field"><span class="lbl">Entra</span><select class="inp" id="c_in">${b.map(p=>`<option value="${p.id}">#${esc(p.num)} ${esc(p.nombre)}</option>`).join('')}</select></label></div>
-  <label class="row" style="gap:6px"><input type="checkbox" id="c_foco" checked> <span>Si el que sale estaba en foco, el que entra pasa a foco</span></label>
+  <label class="row" style="gap:6px"><input type="checkbox" id="c_foco" checked> <span>${T('Si el que sale estaba en foco o en análisis individual, el que entra toma su lugar','If the player going off was in focus or in individual analysis, the one coming on takes his place')}</span></label>
   <div class="row"><span class="sp"></span><button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="cambiook">Confirmar cambio</button></div>`);}
 function doCambio(){const out=$('#c_out').value,inn=$('#c_in').value,keep=$('#c_foco').checked,s=Math.floor(clockSec()),po=P(out),pi=P(inn);
-  const ev={id:uid(),s,p:inn,a:'cambio',out,fx:{foco:(S.foco||[]).slice(),bx:pi.bx,by:pi.by}};M().events.push(ev);
-  po.tit=false;pi.tit=true;pi.bx=po.bx;pi.by=po.by;if(keep&&(S.foco||[]).includes(out))S.foco=S.foco.map(x=>x===out?inn:x);
+  const ev={id:uid(),s,p:inn,a:'cambio',out,fx:{foco:(S.foco||[]).slice(),ind:S.indivId||null,bx:pi.bx,by:pi.by}};M().events.push(ev);
+  po.tit=false;pi.tit=true;pi.bx=po.bx;pi.by=po.by;if(keep&&(S.foco||[]).includes(out))S.foco=S.foco.map(x=>x===out?inn:x);if(keep&&S.indivId===out)S.indivId=inn;
   if(V.sel===out)V.sel=null;closeModal();save();render();toast(`Cambio · entra #${pi.num} ${shortName(pi)}, sale #${po.num} ${shortName(po)}`);}
 function setClockTo(sec){sec=Math.max(0,sec);if(vsynced()){M().vsync+=sec-clockSec();save();render();return;}setT(sec);}
 function openIrMin(){openModal('Ir a minuto',`<p class="sub" style="margin:0">Sirve para registrar con video: las acciones quedan con el minuto del reloj.${vsynced()?' El reloj está sincronizado con el video: esto ajusta la sincronización.':''}</p><label class="field"><span class="lbl">Minuto (23 o 23:40)</span><input class="inp" id="im_t" value="${fmtClock(clockSec())}"></label><div class="row"><span class="sp"></span><button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="irminok">Aplicar</button></div>`);setTimeout(()=>{const i=$('#im_t');i&&i.select();},30);}
@@ -1223,9 +1229,10 @@ document.addEventListener('click',e=>{
     case'omitir':{const w=M().events.find(e=>e.id===V.waitRecv);if(w)w.recv='comp';V.waitRecv=null;save();render();toast('Pase completado a un compañero');break;}
     case'act':doAct(k);break;
     case'indok':{const pd=V.pend;if(!pd)break;const c=pd.a.slice(4),x=pd.x,y=pd.y;V.pend=null;record('ind',x,y,null,null,{c,ok:k==='1',rol:rolOf(P(V.sel))});break;}
-    case'foco':S.focoOn=k==='1';if(S.focoOn&&!focoIds().length){save();openFocoPick();break;}if(S.focoOn&&V.sel&&!visField().some(p=>p.id===V.sel))V.sel=null;save();render();break;
+    case'foco':case'modo':{const m=a==='foco'?(k==='1'?'foco':'eq'):k;S.focoOn=m!=='eq';S.indiv=m==='ind';if(S.indiv&&!S.indivId&&focoIds().length===0&&(S.foco||[]).length)S.indivId=S.foco.find(id=>field().some(p=>p.id===id))||null;if(S.focoOn&&!focoIds().length){save();render();openFocoPick();break;}if(S.focoOn&&V.sel&&!visField().some(p=>p.id===V.sel))V.sel=null;save();render();break;}
+    case'focogk':if(S.indiv)S.indivGK=k==='1';else S.focoGK=k==='1';if(V.sel&&!visField().some(p=>p.id===V.sel))V.sel=null;save();openFocoPick();render();break;
     case'focopick':openFocoPick();break;
-    case'focoset':{const ids=S.foco.filter(x=>field().some(p=>p.id===x));const i=ids.indexOf(id);if(i>=0)ids.splice(i,1);else{if(ids.length>=2)ids.shift();ids.push(id);}S.foco=ids;save();openFocoPick();render();break;}
+    case'focoset':if(S.indiv){S.indivId=id;if(V.sel&&V.sel!==id)V.sel=null;save();openFocoPick();render();break;}{const ids=S.foco.filter(x=>field().some(p=>p.id===x));const i=ids.indexOf(id);if(i>=0)ids.splice(i,1);else{if(ids.length>=2)ids.shift();ids.push(id);}S.foco=ids;save();openFocoPick();render();break;}
     case'cambio':openCambio();break;
     case'cambiook':doCambio();break;
     case'irmin':openIrMin();break;
